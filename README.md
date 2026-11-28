@@ -151,6 +151,19 @@ os últimos 3 dias, baixa a lista da CMED, analisa e gera o painel. O banco SQLi
   (*Settings → Secrets and variables → Actions → Variables*). Até lá, ele fica disponível como artefato de cada execução,
   para revisão.
 
+## Verificação à mão
+
+Alertas conferidos no edital original entram num arquivo `verificacoes.csv` (separado por `;`), com as colunas
+`id;municipio;descricao;veredito;explicacao;verificado_em`. O `id` é o mesmo do `alertas.csv`
+(`<numeroControlePNCP>#<numeroItem>`). Os vereditos são "Indício se sustenta", "Explicável",
+"Erro de comparação ou de cadastro" e "Não consegui concluir".
+
+O painel mostra um selo em cada alerta verificado e publica a taxa de acerto. Alertas derrubados na verificação
+saem dos totais. O relatório lê `verificacoes.csv` da raiz do repositório, ou outro caminho em
+`radar relatorio --verificacoes CAMINHO`.
+
+> Só faça commit do `verificacoes.csv` quando os órgãos citados tiverem sido procurados: o arquivo cita municípios pelo nome.
+
 ## Como ajudar
 
 Abra uma issue **"Verificar um alerta"** e confira um caso no edital original, ou peça uma região com

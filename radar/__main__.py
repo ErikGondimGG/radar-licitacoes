@@ -42,6 +42,9 @@ def main(argv: list[str] | None = None) -> None:
     g = sub.add_parser("relatorio", help="gera o site estático em site/")
     g.add_argument("--saida", default="site")
     g.add_argument("--limite", type=int, default=1000)
+    g.add_argument("--verificacoes", default="verificacoes.csv",
+                   help="CSV (;) com id, veredito, explicacao, verificado_em das verificações manuais")
+    g.add_argument("--repositorio", help="dono/repo no GitHub (padrão: $GITHUB_REPOSITORY)")
 
     args = p.parse_args(argv)
     con = conectar(args.db)
@@ -65,7 +68,8 @@ def main(argv: list[str] | None = None) -> None:
     elif args.cmd == "resultados":
         print(f"{resultados.buscar(con, args.workers, args.limite)} itens consultados.")
     elif args.cmd == "relatorio":
-        print(f"{relatorio.gerar(con, args.saida, args.limite)} alertas em {args.saida}/index.html")
+        n = relatorio.gerar(con, args.saida, args.limite, args.verificacoes, args.repositorio)
+        print(f"{n} alertas em {args.saida}/index.html")
 
 
 if __name__ == "__main__":

@@ -12,12 +12,44 @@ from .cmed import MARGEM as MARGEM_CMED
 from .sobrepreco import RAZAO_MIN
 
 RELEVANTES = ("alta", "media")
+MODELO = Path(__file__).with_name("modelo.html")
+REPOSITORIO_PADRAO = "ErikGondimGG/radar-licitacoes"
+
+# Vereditos da verificação manual (arquivo de verificações) -> chave usada no painel.
+VEREDITOS = {
+    "indicio se sustenta": "sustenta",
+    "explicavel": "explicavel",
+    "erro de comparacao": "erro",
+    "erro de comparacao ou de cadastro": "erro",
+    "nao consegui concluir": "inconclusivo",
+}
+DESCARTADOS = ("explicavel", "erro")   # verificados e derrubados: saem dos totais
 
 
 def _eh_cpf(ni: str | None) -> bool:
     return bool(ni) and len("".join(ch for ch in ni if ch.isdigit())) == 11
 
-MODELO = Path(__file__).with_name("modelo.html")
+
+def _chave_veredito(texto: str) -> str | None:
+    from .normaliza import sem_acentos
+
+    t = sem_acentos((texto or "").lower()).split("(")[0].strip(" .")
+    return VEREDITOS.get(t)
+
+
+def carregar_verificacoes(caminho: str | Path | None) -> dict[str, dict]:
+    """Lê o arquivo de verificações manuais (CSV com ; e colunas id, veredito, explicacao, verificado_em)."""
+    if not caminho or not Path(caminho).exists():
+        return {}
+    with open(caminho, encoding="utf-8-sig", newline="") as f:
+        linhas = list(csv.DictReader(f, delimiter=";"))
+    saida = {}
+    for l in linhas:
+        chave = _chave_veredito(l.get("veredito", ""))
+        if l.get("id") and chave:
+            saida[l["id"]] = {"veredito": chave, "explicacao": l.get("explicacao", ""),
+                              "data": l.get("verificado_em", "")}
+    return saida
 
 
 def _comparaveis(con, compra_id: str, numero_item: int, n: int = 8) -> list[dict]:
@@ -39,9 +71,14 @@ def _comparaveis(con, compra_id: str, numero_item: int, n: int = 8) -> list[dict
     } for r in linhas]
 
 
-def gerar(con, saida: str | Path = "site", limite: int = 1000) -> int:
+def gerar(con, saida: str | Path = "site", limite: int = 1000,
+          verificacoes: str | Path | None = "verificacoes.csv", repositorio: str | None = None) -> int:
+    import os
+
     saida = Path(saida)
     saida.mkdir(parents=True, exist_ok=True)
+    verificados = carregar_verificacoes(verificacoes)
+    repositorio = repositorio or os.environ.get("GITHUB_REPOSITORY") or REPOSITORIO_PADRAO
 
     linhas = con.execute(
         """SELECT a.*, i.descricao, i.quantidade, i.unidade,
@@ -103,13 +140,26 @@ def gerar(con, saida: str | Path = "site", limite: int = 1000) -> int:
             "razao_teto": round(r["valor_unitario"] / teto, 1) if teto else None,
             "razao_homologado_teto": round(homolog / teto, 1) if (homolog and teto) else None,
             "comparaveis": _comparaveis(con, r["compra_id"], r["numero_item"]),
+            "verificacao": verificados.get(f'{r["compra_id"]}#{r["numero_item"]}'),
         })
 
-    # Relevantes primeiro; dentro deles, confirmados > sem resultado > corrigidos na disputa.
+    # Verificado à mão e derrubado (explicável ou erro de comparação) não é alerta relevante.
+    for a in alertas:
+        if a["verificacao"] and a["verificacao"]["veredito"] in DESCARTADOS:
+            a["confianca"] = "descartado"
+
+    # Relevantes primeiro; dentro deles: verificados que se sustentam > confirmados no resultado
+    # > sem resultado ainda > corrigidos na disputa.
     ordem_status = {"confirmado": 0, "pendente": 1, "corrigido": 2}
-    alertas.sort(key=lambda a: (a["confianca"] not in RELEVANTES, ordem_status[a["status"]], -a["excesso"]))
+    alertas.sort(key=lambda a: (
+        a["confianca"] not in RELEVANTES,
+        not (a["verificacao"] and a["verificacao"]["veredito"] == "sustenta"),
+        ordem_status[a["status"]],
+        -a["excesso"],
+    ))
 
     relevantes = [a for a in alertas if a["confianca"] in RELEVANTES]
+    conferidos = [v for v in verificados.values() if v["veredito"] != "inconclusivo"]
     resumo = {
         "alertas": len(relevantes),
         "confirmados": sum(a["status"] == "confirmado" for a in relevantes),
@@ -118,6 +168,9 @@ def gerar(con, saida: str | Path = "site", limite: int = 1000) -> int:
         "excesso_pendente": sum(a["excesso"] for a in relevantes if a["status"] == "pendente"),
         "corrigidos": sum(a["status"] == "corrigido" for a in relevantes),
         "acima_teto": sum(bool(a["teto_cmed"]) for a in relevantes),
+        "verificados": len(verificados),
+        "verificados_conclusivos": len(conferidos),
+        "verificados_sustentam": sum(v["veredito"] == "sustenta" for v in conferidos),
     }
     alertas = alertas[:limite]
 
@@ -128,7 +181,25 @@ def gerar(con, saida: str | Path = "site", limite: int = 1000) -> int:
                   (SELECT MIN(substr(data_publicacao,1,10)) FROM compras) AS de,
                   (SELECT MAX(substr(data_publicacao,1,10)) FROM compras) AS ate"""
     ).fetchone()
-    meta = dict(stats) | resumo | {"gerado_em": datetime.now().strftime("%Y-%m-%d %H:%M")}
+    # Todos os municípios analisados, inclusive os sem alerta: o painel precisa dizer
+    # "analisamos N compras daqui e nada saiu da curva" em vez de mostrar uma página vazia.
+    municipios = {
+        f'{r["municipio"]}/{r["uf"]}': {"compras": r["compras"], "itens": r["itens"]}
+        for r in con.execute(
+            """SELECT c.municipio, c.uf, COUNT(DISTINCT c.id) AS compras, COUNT(i.numero_item) AS itens
+               FROM compras c LEFT JOIN itens i ON i.compra_id = c.id
+               WHERE c.itens_coletados = 1 AND c.municipio IS NOT NULL
+               GROUP BY c.municipio, c.uf"""
+        )
+    }
+    meta = dict(stats) | resumo | {
+        "gerado_em": datetime.now().strftime("%Y-%m-%d %H:%M"),
+        "repositorio": repositorio,
+        "mantenedor": repositorio.split("/")[0],
+        "municipios": municipios,
+        "razao_min": RAZAO_MIN,
+        "margem_cmed": MARGEM_CMED,
+    }
 
     dados = json.dumps({"meta": meta, "alertas": alertas}, ensure_ascii=False).replace("</", "<\\/")
     html = MODELO.read_text(encoding="utf-8").replace("/*__DADOS__*/null", dados)
@@ -137,13 +208,13 @@ def gerar(con, saida: str | Path = "site", limite: int = 1000) -> int:
     campos = ["id", "descricao", "unidade", "quantidade", "preco", "referencia", "razao", "status",
               "excesso", "excesso_estimado", "confianca", "grupo_orgaos", "orgao", "municipio", "uf", "modalidade", "data", "link",
               "fornecedor", "fornecedor_cnpj", "homologado", "razao_homologado", "fonte", "teto_cmed",
-              "razao_teto", "razao_homologado_teto", "teto_exemplo"]
+              "razao_teto", "razao_homologado_teto", "teto_exemplo", "verificacao"]
     _rss(saida / "alertas.xml", [a for a in alertas if a["confianca"] in RELEVANTES and a["status"] != "corrigido"][:100])
 
     with open(saida / "alertas.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=campos, extrasaction="ignore")
         w.writeheader()
-        w.writerows(alertas)
+        w.writerows({**a, "verificacao": (a["verificacao"] or {}).get("veredito", "")} for a in alertas)
     return len(alertas)
 
 

@@ -62,6 +62,17 @@
   .mais { display: block; margin: 16px auto; font: inherit; padding: 10px 18px; border-radius: 6px;
           border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
   footer { color: var(--muted); font-size: 13px; margin-top: 32px; }
+  .sobre { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px;
+           margin-bottom: 24px; font-size: 14px; }
+  .sobre summary { font-weight: 600; color: var(--text); }
+  .sobre h3 { font-size: 15px; margin: 16px 0 4px; }
+  .sobre p, .sobre li { margin: 4px 0; }
+  .vazio { background: var(--card); border: 1px dashed var(--line); border-radius: 8px; padding: 20px;
+           color: var(--muted); text-align: center; }
+  .verif { margin: 8px 0; padding: 8px 10px; border-radius: 6px; font-size: 14px; background: var(--chip); }
+  .verif.sustenta { background: var(--accent-bg); }
+  .verif b { display: block; margin-bottom: 2px; }
+  .pago { font-weight: 600; }
   @media (max-width: 560px) {
     .topo { flex-direction: column; }
     .razao { text-align: left; }
@@ -77,10 +88,15 @@
   <div class="aviso">
     <strong>Isto são indícios, não acusações.</strong> Cada alerta indica um item cujo preço estimado está
     muito acima do que outros órgãos públicos estimaram para um item de mesma descrição e unidade ou,
-    no caso de medicamentos, acima do maior Preço Fábrica permitido pela CMED.
+    no caso de medicamentos, acima do maior preço que a CMED/Anvisa permite cobrar do governo.
     Diferenças legítimas de especificação, frete, quantidade ou erro de cadastro explicam muitos casos.
     Verifique sempre o edital original antes de qualquer conclusão.
   </div>
+
+  <details class="sobre" id="sobre">
+    <summary>Como funciona, quem mantém e como contestar um alerta</summary>
+    <div id="sobre-conteudo"></div>
+  </details>
 
   <div class="stats" id="stats"></div>
 
@@ -89,16 +105,19 @@
     <select id="uf"><option value="">Todas as UFs</option></select>
     <select id="mun"><option value="">Todos os municípios</option></select>
     <select id="status">
-      <option value="">Todas as situações</option>
+      <option value="">Confirmados e sem resultado ainda</option>
+      <option value="verificado">Verificados à mão (se sustentam)</option>
       <option value="confirmado">Confirmado no resultado</option>
       <option value="pendente">Sem resultado ainda</option>
       <option value="corrigido">Corrigido na disputa</option>
+      <option value="todas">Todas as situações</option>
     </select>
     <select id="conf">
       <option value="">Alta e média confiança</option>
       <option value="alta">Só alta confiança</option>
       <option value="generica">Descrições genéricas (sem especificação)</option>
       <option value="possivel_erro_unidade">Possíveis erros de unidade</option>
+      <option value="descartado">Verificados e descartados</option>
     </select>
   </div>
   <div class="contagem" id="contagem"></div>
@@ -120,6 +139,7 @@ const brl = v => v == null ? "—" : v.toLocaleString("pt-BR", { style: "currenc
 const num = v => v == null ? "—" : v.toLocaleString("pt-BR");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmtData = d => d ? d.split("-").reverse().join("/") : "";
+const plural = (n, um, varios) => `${num(n)} ${n === 1 ? um : varios}`;
 
 const m = DADOS.meta;
 document.getElementById("periodo").textContent =
@@ -133,7 +153,42 @@ document.getElementById("stats").innerHTML = [
   [num(m.pendentes), "sem resultado ainda", `${brl(m.excesso_pendente)} estimados acima`],
   [num(m.corrigidos), "estimativas infladas que a disputa corrigiu"],
   [num(m.acima_teto), "medicamentos acima do teto legal (CMED)"],
+  ...(m.verificados ? [[`${num(m.verificados_sustentam)} de ${num(m.verificados_conclusivos)}`,
+      "alertas verificados à mão se sustentaram",
+      (n => n ? `${num(n)} ${n === 1 ? "inconclusivo" : "inconclusivos"}` : "")(m.verificados - m.verificados_conclusivos)]] : []),
 ].map(([v, l, x]) => `<div class="stat"><b>${v}</b><span>${l}</span>${x ? `<small>${x}</small>` : ""}</div>`).join("");
+
+const repo = `https://github.com/${m.repositorio}`;
+document.getElementById("sobre-conteudo").innerHTML = `
+  <h3>Quem mantém</h3>
+  <p>Projeto independente e de código aberto, mantido por
+    <a href="https://github.com/${esc(m.mantenedor)}">@${esc(m.mantenedor)}</a>, sem vínculo com partidos,
+    órgãos públicos ou fornecedores. Todo o código e a metodologia estão em
+    <a href="${esc(repo)}">${esc(m.repositorio)}</a>.</p>
+  <h3>Como um alerta é gerado</h3>
+  <ul>
+    <li><b>Comparação entre órgãos:</b> o item é comparado com itens de outros órgãos que têm a mesma unidade de
+      fornecimento, exatamente as mesmas especificações numéricas (medidas, concentração, quantidade por embalagem)
+      e descrição parecida. A referência é a mediana dos preços de pelo menos 5 órgãos, e o alerta exige preço de
+      ${num(m.razao_min)}× a referência ou mais.</li>
+    <li><b>Teto legal de medicamentos:</b> comprimidos e cápsulas são comparados com o maior preço permitido para
+      venda ao governo na lista da CMED/Anvisa (PMVG para produtos sujeitos ao CAP, Preço Fábrica para os demais),
+      considerando a apresentação mais cara do mercado e a maior alíquota de ICMS. Só alerta acima de
+      ${num(Math.round((m.margem_cmed - 1) * 100))}% do teto.</li>
+  </ul>
+  <h3>Preço estimado não é preço pago</h3>
+  <p>O edital traz um preço <em>estimado</em>. Quando o PNCP já publicou o resultado, o painel mostra o preço
+    <em>homologado</em> e o vencedor. <b>Confirmado no resultado</b> significa que o preço homologado também ficou
+    acima da referência. <b>Sem resultado ainda</b> é só estimativa. Quando a disputa derrubou o preço, o alerta
+    sai da lista padrão (filtro "Corrigido na disputa").</p>
+  <h3>Verificação à mão</h3>
+  <p>${m.verificados
+      ? `Até agora ${num(m.verificados)} alertas foram conferidos no edital original; ${num(m.verificados_sustentam)} de ${num(m.verificados_conclusivos)} conclusivos se sustentaram. Os que tinham explicação saem dos totais e ficam no filtro "Verificados e descartados".`
+      : "Nenhum alerta deste período foi conferido à mão ainda."}
+    Qualquer pessoa pode ajudar: <a href="${esc(repo)}/issues/new?template=verificar-alerta.yml">verificar um alerta</a>.</p>
+  <h3>Encontrou um erro ou representa o órgão citado?</h3>
+  <p>Abra uma <a href="${esc(repo)}/issues/new">issue no repositório</a> com o link do alerta e a explicação.
+    Correções e explicações dos órgãos são publicadas junto ao alerta.</p>`;
 
 const relevante = a => a.confianca === "alta" || a.confianca === "media";
 const ufs = [...new Set(DADOS.alertas.map(a => a.uf).filter(Boolean))].sort();
@@ -141,17 +196,28 @@ document.getElementById("uf").innerHTML += ufs.map(u => `<option>${u}</option>`)
 function preencherMunicipios() {
   const uf = document.getElementById("uf").value;
   const cont = {};
-  for (const a of DADOS.alertas) if (relevante(a) && (!uf || a.uf === uf)) cont[a.municipio] = (cont[a.municipio] || 0) + 1;
+  for (const chave of Object.keys(m.municipios)) {
+    const [nome, sigla] = chave.split("/");
+    if (!uf || sigla === uf) cont[nome] = 0;
+  }
+  for (const a of DADOS.alertas) if (relevante(a) && a.municipio in cont && a.status !== "corrigido") cont[a.municipio]++;
   const sel = document.getElementById("mun"), atual = sel.value;
   sel.innerHTML = `<option value="">Todos os municípios</option>` + Object.keys(cont)
     .sort((x, y) => x.localeCompare(y, "pt-BR"))
-    .map(n => `<option value="${esc(n)}">${esc(n)} (${cont[n]})</option>`).join("");
-  sel.value = cont[atual] ? atual : "";
+    .map(n => `<option value="${esc(n)}">${esc(n)}${cont[n] ? ` (${cont[n]})` : ""}</option>`).join("");
+  sel.value = atual in cont ? atual : "";
 }
 
 const rotulo = {
   alta: ["Alta confiança", "alta"], media: ["Média confiança", ""],
   generica: ["Descrição genérica", "erro"], possivel_erro_unidade: ["Possível erro de unidade", "erro"],
+  descartado: ["Descartado na verificação", "ok"],
+};
+const VEREDITO = {
+  sustenta: ["Verificado à mão: o indício se sustenta", "sustenta"],
+  explicavel: ["Verificado à mão: tem explicação", ""],
+  erro: ["Verificado à mão: erro de comparação ou de cadastro", ""],
+  inconclusivo: ["Verificação inconclusiva", ""],
 };
 
 function card(a) {
@@ -167,7 +233,7 @@ function card(a) {
   const [razao, rotuloRazao] = pares ? [a.razao, "a referência"] : [a.razao_teto, "o teto legal"];
   const st = {
     confirmado: `<span class="chip alta">Confirmado no resultado</span>`,
-    pendente: `<span class="chip">Sem resultado ainda</span>`,
+    pendente: `<span class="chip">Só estimativa: sem resultado ainda</span>`,
     corrigido: `<span class="chip ok">Disputa corrigiu o preço</span>`,
   }[a.status];
   const comps = a.comparaveis.map(c => `<tr><td>${esc(c.orgao)}<br><small>${esc(c.local)}</small></td>
@@ -182,11 +248,13 @@ function card(a) {
     </div>
     <div class="nums">
       <span><em>Preço estimado:</em> ${brl(a.preco)}/${esc(a.unidade)}</span>
+      ${a.homologado != null ? `<span class="pago"><em>Preço homologado:</em> ${brl(a.homologado)}</span>` : ""}
       ${refs}
       <span><em>Quantidade:</em> ${num(a.quantidade)}</span>
       <span><em>Acima da referência:</em> ${brl(a.excesso)}${a.status === "corrigido" ? ` (estimado: ${brl(a.excesso_estimado)})` : ""}</span>
       ${venc}
     </div>
+    ${a.verificacao ? `<div class="verif ${VEREDITO[a.verificacao.veredito][1]}"><b>${VEREDITO[a.verificacao.veredito][0]}${a.verificacao.data ? ` (${fmtData(a.verificacao.data)})` : ""}</b>${esc(a.verificacao.explicacao)}</div>` : ""}
     ${st}${a.teto_cmed ? `<span class="chip alta">Acima do teto legal</span>` : ""}<span class="chip ${cls}">${txt}</span>
     <a href="${esc(a.link)}" target="_blank" rel="noopener">Ver edital no PNCP</a>
     ${a.comparaveis.length ? `<details><summary>Ver ${a.comparaveis.length} compras comparáveis</summary>
@@ -203,11 +271,34 @@ function render() {
   const conf = document.getElementById("conf").value;
   const status = document.getElementById("status").value;
   const lista = DADOS.alertas.filter(a =>
-    (!uf || a.uf === uf) && (!mun || a.municipio === mun) && (!status || a.status === status) &&
-    (conf ? a.confianca === conf : relevante(a)) &&
+    (!uf || a.uf === uf) && (!mun || a.municipio === mun) &&
+    (status === "todas" ? true
+      : status === "verificado" ? a.verificacao?.veredito === "sustenta"
+      : status ? a.status === status : a.status !== "corrigido") &&
+    (conf ? a.confianca === conf : (relevante(a) || status === "verificado")) &&
     (!q || [a.descricao, a.orgao, a.municipio, a.fornecedor].join(" ").toLowerCase().includes(q)));
-  document.getElementById("contagem").textContent = `${num(lista.length)} alertas · confirmados primeiro, depois por valor acima da referência`;
-  document.getElementById("lista").innerHTML = lista.slice(0, visiveis).map(card).join("");
+  document.getElementById("contagem").textContent = `${num(lista.length)} alertas · verificados e confirmados primeiro, depois por valor acima da referência`;
+  let vazio = "";
+  if (!lista.length && mun) {
+    const info = Object.entries(m.municipios).find(([k]) => k.split("/")[0] === mun)?.[1];
+    const outros = DADOS.alertas.filter(a => a.municipio === mun);
+    const corrigidos = outros.filter(a => a.status === "corrigido" && relevante(a)).length;
+    const base = info
+      ? `Analisamos ${plural(info.compras, "compra", "compras")} e ${plural(info.itens, "item", "itens")} de <b>${esc(mun)}</b> entre
+         ${fmtData(m.de)} e ${fmtData(m.ate)}.`
+      : `Não encontramos compras de <b>${esc(mun)}</b> publicadas no PNCP neste período.`;
+    vazio = !info ? base
+      : corrigidos && status !== "corrigido"
+        ? `${base} Nenhum alerta pendente ou confirmado. ${num(corrigidos)} ${corrigidos === 1 ? "item teve" : "itens tiveram"}
+           preço estimado acima da referência, mas a disputa corrigiu o valor (filtro "Corrigido na disputa").`
+        : outros.length
+          ? `${base} Nenhum alerta com estes filtros (há ${num(outros.length)} em outros filtros).`
+          : `${base} Nenhum preço ficou fora da curva.`;
+  } else if (!lista.length) {
+    vazio = "Nenhum alerta com estes filtros.";
+  }
+  document.getElementById("lista").innerHTML = vazio
+    ? `<div class="vazio">${vazio}</div>` : lista.slice(0, visiveis).map(card).join("");
   document.getElementById("mais").hidden = lista.length <= visiveis;
   salvarHash();
 }
@@ -225,6 +316,12 @@ function lerHash() {
   if (p.has("uf")) document.getElementById("uf").value = p.get("uf");
   preencherMunicipios();
   for (const id of CAMPOS) if (id !== "uf" && p.has(id)) document.getElementById(id).value = p.get(id);
+  // Link de um município que não aparece nos dados: mantém o nome selecionado para dizer isso na tela.
+  const mun = p.get("mun"), sel = document.getElementById("mun");
+  if (mun && sel.value !== mun) {
+    sel.insertAdjacentHTML("beforeend", `<option value="${esc(mun)}">${esc(mun)}</option>`);
+    sel.value = mun;
+  }
 }
 document.getElementById("uf").addEventListener("input", preencherMunicipios);
 for (const id of ["busca", ...CAMPOS]) document.getElementById(id).addEventListener("input", () => { visiveis = 50; render(); });

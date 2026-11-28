@@ -42,3 +42,20 @@ def test_poucos_orgaos_nao_gera_alerta(tmp_path):
     base = [(f"org{i}", "Dipirona 500mg", "CP", 0.10) for i in range(3)]
     _popular(con, base + [("suspeito", "Dipirona 500mg", "CP", 5.0)])
     assert sobrepreco.analisar(con) == 0
+
+
+def test_verificacoes_mapeiam_vereditos(tmp_path):
+    from radar.relatorio import carregar_verificacoes
+
+    arq = tmp_path / "v.csv"
+    arq.write_text(
+        "id;veredito;explicacao;verificado_em\n"
+        "a#1;Indício se sustenta (provável erro de pesquisa);ok;2026-11-28\n"
+        "a#2;Explicável;galão completo;2026-11-28\n"
+        "a#3;Não consegui concluir;pdf ilegível;2026-11-28\n"
+        "a#4;veredito desconhecido;x;2026-11-28\n",
+        encoding="utf-8",
+    )
+    v = carregar_verificacoes(arq)
+    assert {k: x["veredito"] for k, x in v.items()} == {"a#1": "sustenta", "a#2": "explicavel", "a#3": "inconclusivo"}
+    assert carregar_verificacoes(tmp_path / "nao_existe.csv") == {}

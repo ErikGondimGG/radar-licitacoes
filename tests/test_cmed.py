@@ -51,3 +51,13 @@ def test_marca_acima_do_teto_e_ignora_caixa_e_associacao(tmp_path):
     assert alertas["c1"]["confianca"] == "alta" and alertas["c1"]["fonte"] == "cmed"
     assert alertas["c5"]["confianca"] == "possivel_erro_unidade"
     assert "c3" not in alertas and "c4" not in alertas
+
+
+def test_exportar_e_importar_tetos(tmp_path):
+    con = conectar(tmp_path / "a.db")
+    _tetos(con)
+    con.commit()
+    assert cmed.exportar(con, tmp_path / "t.json") == 3
+    outro = conectar(tmp_path / "b.db")
+    assert cmed.importar(outro, tmp_path / "t.json") == 3
+    assert outro.execute("SELECT teto FROM teto_cmed WHERE nucleo='fenobarbital'").fetchone()[0] == 0.55

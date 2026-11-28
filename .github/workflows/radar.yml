@@ -47,8 +47,10 @@ jobs:
           UFS: ${{ inputs.ufs || 'MG' }}
         run: radar coletar --uf $UFS --de "$(date -d "-${DIAS} days" +%F)" --ate "$(date +%F)"
 
+      # O gov.br costuma recusar conexões vindas do GitHub Actions. Se o download falhar,
+      # usa os tetos salvos no repositório (atualize com: radar cmed --baixar --exportar dados/teto_cmed.json).
       - name: Teto legal de medicamentos (CMED)
-        run: radar cmed --baixar
+        run: radar cmed --baixar || radar cmed --importar dados/teto_cmed.json
 
       - run: radar analisar
       - run: radar resultados

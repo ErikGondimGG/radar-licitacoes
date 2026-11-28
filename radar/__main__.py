@@ -34,6 +34,8 @@ def main(argv: list[str] | None = None) -> None:
     m = sub.add_parser("cmed", help="carrega a lista de preços da CMED (teto legal de medicamentos)")
     m.add_argument("arquivo", nargs="?", help="planilha lista_pmvg_*.xlsx de gov.br/anvisa (cmed/precos)")
     m.add_argument("--baixar", action="store_true", help="baixa a lista mais recente da página da CMED")
+    m.add_argument("--exportar", metavar="JSON", help="salva os tetos calculados num JSON compacto")
+    m.add_argument("--importar", metavar="JSON", help="carrega os tetos de um JSON salvo com --exportar")
 
     r = sub.add_parser("resultados", help="busca vencedores dos itens com alerta")
     r.add_argument("--limite", type=int, help="máximo de itens a buscar")
@@ -61,10 +63,15 @@ def main(argv: list[str] | None = None) -> None:
         n_cmed = cmed.aplicar(con)
         print(f"{n} alertas por comparação entre órgãos; {n_cmed} itens acima do teto CMED.")
     elif args.cmd == "cmed":
-        if not args.arquivo and not args.baixar:
-            p.error("informe o arquivo ou use --baixar")
-        arquivo = cmed.baixar_lista() if args.baixar else args.arquivo
-        print(f"{cmed.carregar(con, arquivo)} tetos (substância + concentração) carregados de {arquivo}.")
+        if args.importar:
+            print(f"{cmed.importar(con, args.importar)} tetos importados de {args.importar}.")
+        elif args.arquivo or args.baixar:
+            arquivo = cmed.baixar_lista() if args.baixar else args.arquivo
+            print(f"{cmed.carregar(con, arquivo)} tetos (substância + concentração) carregados de {arquivo}.")
+        elif not args.exportar:
+            p.error("informe o arquivo, --baixar ou --importar")
+        if args.exportar:
+            print(f"{cmed.exportar(con, args.exportar)} tetos exportados para {args.exportar}.")
     elif args.cmd == "resultados":
         print(f"{resultados.buscar(con, args.workers, args.limite)} itens consultados.")
     elif args.cmd == "relatorio":

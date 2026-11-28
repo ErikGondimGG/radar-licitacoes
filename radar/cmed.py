@@ -225,3 +225,25 @@ def aplicar(con) -> int:
     con.commit()
     print(f"  {n} itens de medicamento com preço estimado acima do teto CMED", file=sys.stderr)
     return n
+
+
+def exportar(con, caminho: str | Path) -> int:
+    """Salva os tetos já calculados num JSON compacto (para ambientes sem acesso ao gov.br)."""
+    import json
+
+    linhas = [dict(r) for r in con.execute("SELECT * FROM teto_cmed ORDER BY nucleo, concentracao")]
+    Path(caminho).parent.mkdir(parents=True, exist_ok=True)
+    Path(caminho).write_text(json.dumps(linhas, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    return len(linhas)
+
+
+def importar(con, caminho: str | Path) -> int:
+    import json
+
+    linhas = json.loads(Path(caminho).read_text(encoding="utf-8"))
+    con.execute("DELETE FROM teto_cmed")
+    con.executemany(
+        "INSERT INTO teto_cmed VALUES (:nucleo,:concentracao,:teto,:apresentacoes,:substancia,:exemplo)", linhas
+    )
+    con.commit()
+    return len(linhas)

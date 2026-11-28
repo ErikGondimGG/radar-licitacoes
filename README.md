@@ -123,6 +123,7 @@ radar coletar --uf MG --de 2026-10-01 --ate 2026-10-31 --modalidades 6 7 8
 radar analisar
 
 # 3. Teto legal de medicamentos: baixa a lista mais recente da CMED/Anvisa
+#    (ou: radar cmed --importar dados/teto_cmed.json, os tetos já calculados no repositório)
 radar cmed --baixar
 radar analisar          # rode de novo para aplicar o teto
 
@@ -147,6 +148,9 @@ O workflow [`.github/workflows/radar.yml`](.github/workflows/radar.yml) roda tod
 os últimos 3 dias, baixa a lista da CMED, analisa e gera o painel. O banco SQLite fica no cache do Actions entre execuções.
 
 - **Primeira execução:** dispare manualmente em *Actions → Radar diário → Run workflow*, com `dias = 35`.
+- **CMED:** o gov.br costuma bloquear conexões vindas do GitHub Actions. O workflow usa então
+  `dados/teto_cmed.json`. Para atualizar esse arquivo, uma vez por mês, rode localmente
+  `radar cmed --baixar --exportar dados/teto_cmed.json` e faça commit.
 - **Publicação:** o painel só vai para o GitHub Pages quando a variável do repositório `PUBLICAR_PAINEL` for `true`
   (*Settings → Secrets and variables → Actions → Variables*). Até lá, ele fica disponível como artefato de cada execução,
   para revisão.

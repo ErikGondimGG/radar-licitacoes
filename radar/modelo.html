@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radar de Licitações</title>
+<meta name="description" content="Indícios de sobrepreço em compras públicas brasileiras, detectados automaticamente a partir de dados abertos do PNCP.">
+<style>
+  :root {
+    --bg: #f7f7f5; --card: #ffffff; --text: #1c1c1a; --muted: #6b6b66; --line: #e4e4df;
+    --accent: #b42318; --accent-bg: #fef3f2; --warn: #b54708; --warn-bg: #fffaeb;
+    --ok: #067647; --chip: #f0f0ec; --link: #1d4ed8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #121211; --card: #1c1c1a; --text: #ecece8; --muted: #9a9a93; --line: #2e2e2b;
+      --accent: #f97066; --accent-bg: #2a1614; --warn: #fdb022; --warn-bg: #2a2010;
+      --ok: #47cd89; --chip: #262624; --link: #84adff;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 28px; margin: 0 0 4px; letter-spacing: -0.02em; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .aviso { background: var(--warn-bg); border: 1px solid var(--line); border-left: 3px solid var(--warn);
+           padding: 12px 14px; border-radius: 6px; font-size: 14px; margin-bottom: 24px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 24px; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 14px; }
+  .stat b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--muted); font-size: 13px; display: block; }
+  .stat small { display: block; font-size: 13px; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .filtros { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+  .filtros input, .filtros select { font: inherit; padding: 8px 10px; border-radius: 6px;
+           border: 1px solid var(--line); background: var(--card); color: var(--text); }
+  .filtros input { flex: 1 1 240px; }
+  .contagem { color: var(--muted); font-size: 13px; margin-bottom: 12px; }
+  .alerta { background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+            padding: 16px; margin-bottom: 12px; }
+  .topo { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
+  .desc { font-weight: 600; margin: 0 0 4px; overflow-wrap: anywhere; }
+  .orgao { color: var(--muted); font-size: 14px; }
+  .razao { text-align: right; flex-shrink: 0; }
+  .razao b { font-size: 26px; color: var(--accent); font-variant-numeric: tabular-nums; }
+  .razao span { display: block; color: var(--muted); font-size: 12px; }
+  .nums { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 12px 0 8px; font-size: 14px;
+          font-variant-numeric: tabular-nums; }
+  .nums em { font-style: normal; color: var(--muted); }
+  .chip { display: inline-block; background: var(--chip); border-radius: 999px; padding: 1px 9px;
+          font-size: 12px; margin-right: 6px; }
+  .chip.alta { background: var(--accent-bg); color: var(--accent); }
+  .chip.erro { background: var(--warn-bg); color: var(--warn); }
+  .chip.ok { color: var(--ok); }
+  details { margin-top: 8px; font-size: 14px; }
+  summary { cursor: pointer; color: var(--link); }
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
+  td, th { text-align: left; padding: 6px 8px; border-top: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; }
+  td.n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  a { color: var(--link); }
+  .mais { display: block; margin: 16px auto; font: inherit; padding: 10px 18px; border-radius: 6px;
+          border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
+  footer { color: var(--muted); font-size: 13px; margin-top: 32px; }
+  @media (max-width: 560px) {
+    .topo { flex-direction: column; }
+    .razao { text-align: left; }
+    table { display: block; overflow-x: auto; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Radar de Licitações</h1>
+  <p class="sub" id="periodo"></p>
+
+  <div class="aviso">
+    <strong>Isto são indícios, não acusações.</strong> Cada alerta indica um item cujo preço estimado está
+    muito acima do que outros órgãos públicos estimaram para um item de mesma descrição e unidade ou,
+    no caso de medicamentos, acima do maior Preço Fábrica permitido pela CMED.
+    Diferenças legítimas de especificação, frete, quantidade ou erro de cadastro explicam muitos casos.
+    Verifique sempre o edital original antes de qualquer conclusão.
+  </div>
+
+  <div class="stats" id="stats"></div>
+
+  <div class="filtros">
+    <input id="busca" type="search" placeholder="Buscar item, órgão, município ou fornecedor">
+    <select id="uf"><option value="">Todas as UFs</option></select>
+    <select id="mun"><option value="">Todos os municípios</option></select>
+    <select id="status">
+      <option value="">Todas as situações</option>
+      <option value="confirmado">Confirmado no resultado</option>
+      <option value="pendente">Sem resultado ainda</option>
+      <option value="corrigido">Corrigido na disputa</option>
+    </select>
+    <select id="conf">
+      <option value="">Alta e média confiança</option>
+      <option value="alta">Só alta confiança</option>
+      <option value="generica">Descrições genéricas (sem especificação)</option>
+      <option value="possivel_erro_unidade">Possíveis erros de unidade</option>
+    </select>
+  </div>
+  <div class="contagem" id="contagem"></div>
+  <div id="lista"></div>
+  <button class="mais" id="mais" hidden>Mostrar mais</button>
+
+  <footer>
+    Dados: <a href="https://pncp.gov.br">Portal Nacional de Contratações Públicas</a> (dados abertos).
+    Metodologia e código-fonte no repositório do projeto. <a href="alertas.csv">Baixar CSV</a>.
+    <a href="alertas.xml">Feed RSS</a>. Teto legal de medicamentos:
+    <a href="https://www.gov.br/anvisa/pt-br/assuntos/medicamentos/cmed/precos">lista de preços CMED/Anvisa</a>.
+    <span id="gerado"></span>
+  </footer>
+</main>
+
+<script>
+const DADOS = /*__DADOS__*/null;
+const brl = v => v == null ? "—" : v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const num = v => v == null ? "—" : v.toLocaleString("pt-BR");
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmtData = d => d ? d.split("-").reverse().join("/") : "";
+
+const m = DADOS.meta;
+document.getElementById("periodo").textContent =
+  `Compras publicadas no PNCP entre ${fmtData(m.de)} e ${fmtData(m.ate)}`;
+document.getElementById("gerado").textContent = `Gerado em ${m.gerado_em}.`;
+document.getElementById("stats").innerHTML = [
+  [num(m.compras), "compras analisadas"],
+  [num(m.itens), "itens comparados"],
+  [num(m.alertas), "alertas de sobrepreço"],
+  [num(m.confirmados), "confirmados no resultado", `${brl(m.excesso_confirmado)} acima da referência`],
+  [num(m.pendentes), "sem resultado ainda", `${brl(m.excesso_pendente)} estimados acima`],
+  [num(m.corrigidos), "estimativas infladas que a disputa corrigiu"],
+  [num(m.acima_teto), "medicamentos acima do teto legal (CMED)"],
+].map(([v, l, x]) => `<div class="stat"><b>${v}</b><span>${l}</span>${x ? `<small>${x}</small>` : ""}</div>`).join("");
+
+const relevante = a => a.confianca === "alta" || a.confianca === "media";
+const ufs = [...new Set(DADOS.alertas.map(a => a.uf).filter(Boolean))].sort();
+document.getElementById("uf").innerHTML += ufs.map(u => `<option>${u}</option>`).join("");
+function preencherMunicipios() {
+  const uf = document.getElementById("uf").value;
+  const cont = {};
+  for (const a of DADOS.alertas) if (relevante(a) && (!uf || a.uf === uf)) cont[a.municipio] = (cont[a.municipio] || 0) + 1;
+  const sel = document.getElementById("mun"), atual = sel.value;
+  sel.innerHTML = `<option value="">Todos os municípios</option>` + Object.keys(cont)
+    .sort((x, y) => x.localeCompare(y, "pt-BR"))
+    .map(n => `<option value="${esc(n)}">${esc(n)} (${cont[n]})</option>`).join("");
+  sel.value = cont[atual] ? atual : "";
+}
+
+const rotulo = {
+  alta: ["Alta confiança", "alta"], media: ["Média confiança", ""],
+  generica: ["Descrição genérica", "erro"], possivel_erro_unidade: ["Possível erro de unidade", "erro"],
+};
+
+function card(a) {
+  const [txt, cls] = rotulo[a.confianca];
+  const pares = a.fonte !== "cmed";
+  const fx = v => v.toLocaleString("pt-BR");
+  const venc = a.fornecedor
+    ? `<span><em>Vencedor:</em> ${esc(a.fornecedor)} (${esc(a.fornecedor_cnpj)}) · homologado a ${brl(a.homologado)}` +
+      (a.teto_cmed ? `, ${fx(a.razao_homologado_teto)}× o teto legal` : `, ${fx(a.razao_homologado)}× a referência`) + `</span>`
+    : "";
+  const refs = (pares ? `<span><em>Referência entre órgãos:</em> ${brl(a.referencia)} (mediana de ${a.grupo_orgaos} órgãos)</span>` : "") +
+    (a.teto_cmed ? `<span><em>Teto legal CMED:</em> ${brl(a.teto_cmed)} por unidade <small>(maior Preço Fábrica do mercado: ${esc(a.teto_exemplo)})</small></span>` : "");
+  const [razao, rotuloRazao] = pares ? [a.razao, "a referência"] : [a.razao_teto, "o teto legal"];
+  const st = {
+    confirmado: `<span class="chip alta">Confirmado no resultado</span>`,
+    pendente: `<span class="chip">Sem resultado ainda</span>`,
+    corrigido: `<span class="chip ok">Disputa corrigiu o preço</span>`,
+  }[a.status];
+  const comps = a.comparaveis.map(c => `<tr><td>${esc(c.orgao)}<br><small>${esc(c.local)}</small></td>
+      <td>${esc(c.descricao)}</td><td class="n"><a href="${esc(c.link)}" target="_blank" rel="noopener">${brl(c.preco)}</a></td></tr>`).join("");
+  return `<article class="alerta">
+    <div class="topo">
+      <div>
+        <p class="desc">${esc(a.descricao)}</p>
+        <div class="orgao">${esc(a.orgao)} · ${esc(a.municipio)}/${esc(a.uf)} · ${esc(a.modalidade)} · ${fmtData(a.data)}</div>
+      </div>
+      <div class="razao"><b>${fx(razao)}×</b><span>${rotuloRazao}</span></div>
+    </div>
+    <div class="nums">
+      <span><em>Preço estimado:</em> ${brl(a.preco)}/${esc(a.unidade)}</span>
+      ${refs}
+      <span><em>Quantidade:</em> ${num(a.quantidade)}</span>
+      <span><em>Acima da referência:</em> ${brl(a.excesso)}${a.status === "corrigido" ? ` (estimado: ${brl(a.excesso_estimado)})` : ""}</span>
+      ${venc}
+    </div>
+    ${st}${a.teto_cmed ? `<span class="chip alta">Acima do teto legal</span>` : ""}<span class="chip ${cls}">${txt}</span>
+    <a href="${esc(a.link)}" target="_blank" rel="noopener">Ver edital no PNCP</a>
+    ${a.comparaveis.length ? `<details><summary>Ver ${a.comparaveis.length} compras comparáveis</summary>
+      <table><tr><th>Órgão</th><th>Descrição</th><th>Preço</th></tr>${comps}</table>
+    </details>` : ""}
+  </article>`;
+}
+
+let visiveis = 50;
+function render() {
+  const q = document.getElementById("busca").value.trim().toLowerCase();
+  const uf = document.getElementById("uf").value;
+  const mun = document.getElementById("mun").value;
+  const conf = document.getElementById("conf").value;
+  const status = document.getElementById("status").value;
+  const lista = DADOS.alertas.filter(a =>
+    (!uf || a.uf === uf) && (!mun || a.municipio === mun) && (!status || a.status === status) &&
+    (conf ? a.confianca === conf : relevante(a)) &&
+    (!q || [a.descricao, a.orgao, a.municipio, a.fornecedor].join(" ").toLowerCase().includes(q)));
+  document.getElementById("contagem").textContent = `${num(lista.length)} alertas · confirmados primeiro, depois por valor acima da referência`;
+  document.getElementById("lista").innerHTML = lista.slice(0, visiveis).map(card).join("");
+  document.getElementById("mais").hidden = lista.length <= visiveis;
+  salvarHash();
+}
+
+// Estado na URL (#mun=Jaíba&status=confirmado): cada município tem um link próprio para compartilhar.
+const CAMPOS = ["uf", "mun", "status", "conf"];
+function salvarHash() {
+  const p = new URLSearchParams();
+  for (const id of CAMPOS) { const v = document.getElementById(id).value; if (v) p.set(id, v); }
+  const h = p.toString();
+  history.replaceState(null, "", h ? `#${h}` : location.pathname + location.search);
+}
+function lerHash() {
+  const p = new URLSearchParams(location.hash.slice(1));
+  if (p.has("uf")) document.getElementById("uf").value = p.get("uf");
+  preencherMunicipios();
+  for (const id of CAMPOS) if (id !== "uf" && p.has(id)) document.getElementById(id).value = p.get(id);
+}
+document.getElementById("uf").addEventListener("input", preencherMunicipios);
+for (const id of ["busca", ...CAMPOS]) document.getElementById(id).addEventListener("input", () => { visiveis = 50; render(); });
+document.getElementById("mais").addEventListener("click", () => { visiveis += 50; render(); });
+window.addEventListener("hashchange", () => { lerHash(); render(); });
+lerHash();
+render();
+</script>
+</body>
+</html>

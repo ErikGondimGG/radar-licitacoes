@@ -1,0 +1,29 @@
+[project]
+name = "radar-licitacoes"
+version = "0.1.0"
+description = "Detecção automática de indícios de sobrepreço em compras públicas brasileiras (PNCP)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = [
+    "numpy>=1.26",
+    "scipy>=1.11",
+    "scikit-learn>=1.4",
+    "openpyxl>=3.1",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+radar = "radar.__main__:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["radar"]
+
+[tool.setuptools.package-data]
+radar = ["modelo.html"]

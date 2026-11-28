@@ -1,0 +1,26 @@
+name: Quero minha cidade ou meu estado
+description: Peça para o Radar cobrir outra região.
+title: "[Cobertura] <município ou UF>"
+labels: ["cobertura"]
+body:
+  - type: input
+    id: regiao
+    attributes:
+      label: Município ou UF
+    validations:
+      required: true
+  - type: dropdown
+    id: perfil
+    attributes:
+      label: Você é
+      options:
+        - Jornalista
+        - Observatório Social ou ONG
+        - Servidor público (controle interno, tribunal de contas)
+        - Vereador ou assessor
+        - Cidadão
+        - Desenvolvedor
+  - type: textarea
+    id: uso
+    attributes:
+      label: Como você usaria os alertas?

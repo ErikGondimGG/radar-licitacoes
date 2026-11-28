@@ -1,0 +1,42 @@
+name: Verificar um alerta ("Adote um município")
+description: Confira um alerta do painel abrindo o edital original.
+title: "[Verificação] <município>: <item>"
+labels: ["verificação"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Obrigado por ajudar. Um alerta é um **indício**, não uma acusação: o objetivo aqui é descobrir se ele se sustenta.
+        Não publique dados pessoais (CPF, telefone, endereço de pessoas).
+  - type: input
+    id: link
+    attributes:
+      label: Link do alerta ou do edital no PNCP
+    validations:
+      required: true
+  - type: checkboxes
+    id: checagem
+    attributes:
+      label: Checagem
+      options:
+        - label: Abri o edital e o termo de referência
+        - label: A unidade de fornecimento confere (unidade, não caixa ou pacote)
+        - label: A especificação confere com as compras comparáveis
+        - label: Conferi o preço homologado (vencedor), se já houver
+  - type: dropdown
+    id: veredito
+    attributes:
+      label: Veredito
+      options:
+        - Indício se sustenta
+        - Explicável (diferença legítima de especificação, frete etc.)
+        - Erro de comparação ou de cadastro
+        - Não consegui concluir
+    validations:
+      required: true
+  - type: textarea
+    id: explicacao
+    attributes:
+      label: Explicação em poucas linhas
+    validations:
+      required: true

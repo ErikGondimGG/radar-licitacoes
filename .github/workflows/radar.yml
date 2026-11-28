@@ -1,0 +1,84 @@
+name: Radar diário
+
+on:
+  schedule:
+    - cron: "0 9 * * *"   # 06:00 em Brasília
+  workflow_dispatch:
+    inputs:
+      dias:
+        description: "Quantos dias para trás coletar (use 35 na primeira execução)"
+        default: "3"
+      ufs:
+        description: "UFs separadas por espaço"
+        default: "MG"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: radar
+  cancel-in-progress: false
+
+jobs:
+  gerar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install .
+
+      # O banco SQLite fica no cache entre execuções: cada dia só coleta o que é novo.
+      - name: Restaurar banco
+        uses: actions/cache/restore@v4
+        with:
+          path: data
+          key: radar-db-${{ github.run_id }}
+          restore-keys: radar-db-
+
+      - name: Coletar compras e itens
+        env:
+          DIAS: ${{ inputs.dias || '3' }}
+          UFS: ${{ inputs.ufs || 'MG' }}
+        run: radar coletar --uf $UFS --de "$(date -d "-${DIAS} days" +%F)" --ate "$(date +%F)"
+
+      - name: Teto legal de medicamentos (CMED)
+        run: radar cmed --baixar
+
+      - run: radar analisar
+      - run: radar resultados
+      - run: radar relatorio
+
+      - name: Salvar banco
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: data
+          key: radar-db-${{ github.run_id }}
+
+      # O painel fica disponível como artefato da execução, para revisão,
+      # mesmo quando a publicação no Pages está desligada.
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  publicar:
+    # Só publica quando a variável do repositório PUBLICAR_PAINEL for "true".
+    # Até lá, o painel (que cita órgãos pelo nome) não vai para a internet.
+    if: vars.PUBLICAR_PAINEL == 'true'
+    needs: gerar
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

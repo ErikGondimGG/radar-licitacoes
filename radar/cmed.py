@@ -8,7 +8,9 @@ acima do PF não depende de nenhuma estatística: passou do teto legal.
 Para não acusar à toa, o teto por unidade é calculado da forma mais generosa
 possível para o órgão comprador:
 
-  * maior PF entre todas as alíquotas de ICMS (inclusive 23%);
+  * teto aplicável ao governo: PMVG para produtos sujeitos ao CAP (Coeficiente
+    de Adequação de Preços), PF para os demais; sempre o maior entre todas as
+    alíquotas de ICMS (inclusive 23%);
   * maior valor por unidade entre TODAS as apresentações e laboratórios com a
     mesma substância e concentração (marca de referência incluída);
   * só formas sólidas orais (comprimido, cápsula, drágea), em que "unidade"
@@ -116,6 +118,7 @@ def carregar(con, arquivo: str | Path) -> int:
     cab = next(linhas)
     idx = {nome: i for i, nome in enumerate(cab)}
     cols_pf = [i for nome, i in idx.items() if str(nome).startswith("PF ") and "Sem Impostos" not in str(nome)]
+    cols_pmvg = [i for nome, i in idx.items() if str(nome).startswith("PMVG ") and "Sem Impostos" not in str(nome)]
 
     tetos: dict[tuple, dict] = {}
     combos: set[str] = set()
@@ -132,7 +135,9 @@ def carregar(con, arquivo: str | Path) -> int:
             continue
         conc = [t for t in tokens(apres.split(" X ")[0])[:3] if re.match(r"^\d+(\.\d+)?(mg|mcg|g|ui)$", t)]
         unidades = _unidades(apres)
-        pf = max((p for p in (_preco(r[i]) for i in cols_pf) if p), default=None)
+        # Produto sujeito ao CAP: o teto em vendas ao governo é o PMVG. Senão, o PF.
+        cap = str(r[idx["CAP"]] or "").strip().lower() == "sim"
+        pf = max((p for p in (_preco(r[i]) for i in (cols_pmvg if cap else cols_pf)) if p), default=None)
         if len(conc) != 1 or not unidades or not pf:
             continue
         nucleo = nucleo_substancia(subst)
@@ -142,7 +147,7 @@ def carregar(con, arquivo: str | Path) -> int:
         por_un = pf / unidades
         atual = tetos.get(chave)
         if not atual or por_un > atual["teto"]:
-            tetos[chave] = {"teto": por_un, "exemplo": f'{r[idx["PRODUTO"]]} {apres} (PF máx. R$ {pf:.2f})',
+            tetos[chave] = {"teto": por_un, "exemplo": f'{r[idx["PRODUTO"]]} {apres} ({"PMVG" if cap else "PF"} máx. R$ {pf:.2f})',
                             "substancia": subst, "n": (atual or {}).get("n", 0) + 1}
         else:
             atual["n"] += 1

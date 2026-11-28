@@ -41,6 +41,8 @@ RAZAO_ERRO_UNIDADE = 50.0   # acima disso, provavelmente unidade/quantidade troc
 TERMOS = 16           # termos da descrição considerados na similaridade
 BLOCO = 1000          # linhas por bloco na multiplicação de matrizes
 
+TERMOS_DE_ESCOPO = {"completo", "completa", "vasilhame", "casco", "refil", "recarga", "kit", "conjunto", "jogo"}
+
 _MEDIDA = re.compile(
     r"^((?:\d+_)?\d+(?:[./]\d+)?(?:mm|cm|m|km|ml|l|g|kg|mg|mcg|ui|v|w|kw|a|mah|gb|tb|pol|awg|%)|c\d+|n\d+)$"
 )
@@ -54,6 +56,8 @@ def especificacoes(tk: list[str]) -> frozenset[str]:
     specs = {t for t in tk if _MEDIDA.match(t) or any(ch.isdigit() for ch in t)}
     # "sem gás", "sem açúcar", "sem tampa": a ausência também é especificação.
     specs |= {f"sem_{b}" for a, b in zip(tk, tk[1:]) if a == "sem"}
+    # Termos que mudam o que está sendo comprado: "galão completo" inclui o vasilhame.
+    specs |= {t for t in tk if t in TERMOS_DE_ESCOPO}
     return frozenset(specs)
 
 

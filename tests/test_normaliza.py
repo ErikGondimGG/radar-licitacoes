@@ -62,3 +62,8 @@ def test_unidades():
 def test_com_e_sem_nao_se_misturam():
     assert especificacoes(tokens("Água mineral com gás 500ml")) != especificacoes(tokens("Água mineral s/ gás 500ml"))
     assert especificacoes(tokens("Água mineral sem gás 500 ml")) == especificacoes(tokens("AGUA MINERAL S/ GAS 500ML"))
+
+
+def test_galao_completo_nao_compara_com_recarga():
+    assert especificacoes(tokens("Água mineral galão completo 20 litros")) != especificacoes(
+        tokens("Água mineral galão 20 litros retornável"))
